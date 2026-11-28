@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyBuddy - Quiz</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f1f5f9;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --correct-bg: #f0fdf4;
+      --correct-border: #86efac;
+      --correct-text: #166534;
+      --wrong-bg: #fef2f2;
+      --wrong-border: #fca5a5;
+      --wrong-text: #991b1b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem 1rem;
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+
+    header h1 {
+      margin: 0;
+      color: var(--primary);
+      font-size: 1.75rem;
+    }
+
+    .back-link {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .back-link:hover {
+      text-decoration: underline;
+    }
+
+    .meta-bar {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      margin-bottom: 1.25rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    label.field-label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 0.35rem;
+      font-size: 0.92rem;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    fieldset.question-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card-bg);
+      padding: 1.25rem 1.5rem;
+      margin: 0 0 1.25rem;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    fieldset.question-card.is-correct {
+      border-color: var(--correct-border);
+      background: var(--correct-bg);
+    }
+
+    fieldset.question-card.is-wrong {
+      border-color: var(--wrong-border);
+      background: var(--wrong-bg);
+    }
+
+    legend.question-title {
+      font-weight: 700;
+      font-size: 1.02rem;
+      padding: 0 0.35rem;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin-top: 0.75rem;
+    }
+
+    .option-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      padding: 0.6rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+    }
+
+    .option-label:hover {
+      border-color: var(--primary);
+    }
+
+    .option-label input[type="radio"] {
+      margin-top: 0.25rem;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .option-label input[type="radio"]:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .feedback-row {
+      margin-top: 0.9rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+
+    .status-badge {
+      display: inline-block;
+      font-weight: 700;
+      padding: 0.15rem 0.55rem;
+      border-radius: 6px;
+      margin-right: 0.5rem;
+      font-size: 0.85rem;
+    }
+
+    .status-badge.correct {
+      background: #dcfce7;
+      color: var(--correct-text);
+      border: 1px solid var(--correct-border);
+    }
+
+    .status-badge.wrong {
+      background: #fee2e2;
+      color: var(--wrong-text);
+      border: 1px solid var(--wrong-border);
+    }
+
+    .score-card {
+      text-align: center;
+      border: 2px solid var(--primary);
+    }
+
+    .score-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 0 0 0.75rem;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      justify-content: center;
+    }
+
+    .btn {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.75rem 1.4rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #0f766e;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #0d9488;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .loading {
+      text-align: center;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .error-box {
+      background: var(--wrong-bg);
+      color: var(--wrong-text);
+      border: 1px solid var(--wrong-border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>StudyBuddy Quiz</h1>
+      <a href="index.html" class="back-link">Back to Explain</a>
+    </header>
+
+    <div id="quiz-meta" class="meta-bar hidden"></div>
+
+    <section id="setup-section" class="card hidden">
+      <form id="setup-form">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="setup-topic" class="field-label">Topic</label>
+            <input
+              type="text"
+              id="setup-topic"
+              maxlength="100"
+              placeholder="e.g., Photosynthesis"
+              required
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="setup-level" class="field-label">Level</label>
+            <select id="setup-level">
+              <option value="School">School</option>
+              <option value="A/L">A/L</option>
+              <option value="University">University</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="setup-language" class="field-label">Language</label>
+            <select id="setup-language">
+              <option value="English">English</option>
+              <option value="Tamil">Tamil</option>
+              <option value="Tamil + English">Tamil + English</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn">Start Quiz</button>
+      </form>
+    </section>
+
+    <div id="loading-state" class="card loading hidden">
+      Generating 5 quiz questions for you...
+    </div>
+
+    <div id="error-box" class="error-box hidden" role="alert"></div>
+
+    <section id="score-section" class="card score-card hidden">
+      <p id="score-text" class="score-value"></p>
+      <div class="btn-row">
+        <button type="button" id="try-again-btn" class="btn">Try again</button>
+        <button type="button" id="progress-btn" class="btn btn-secondary">View my progress</button>
+      </div>
+    </section>
+
+    <form id="quiz-form" class="hidden">
+      <div id="questions-container"></div>
+      <button type="submit" id="submit-quiz-btn" class="btn" disabled>Submit answers</button>
+    </form>
+  </div>
+
+  <script src="quiz.js" defer></script>
+</body>
+</html>
