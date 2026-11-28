@@ -1,7 +1,8 @@
 // Reusable Gemini API helper and input validation utilities for StudyBuddy
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3-flash-preview';
+const FALLBACK_MODELS = ['gemini-3-flash-preview', 'gemini-3.8-flash'];
 const REQUEST_TIMEOUT_MS = 15000;
 const MAX_TOPIC_LENGTH = 100;
 
@@ -145,6 +146,12 @@ async function callGeminiOnce(prompt, apiKey, model) {
           );
         }
       }
+      if (response.status === 404 || response.status === 503) {
+        throw createGeminiError(
+          'MODEL_UNAVAILABLE',
+          `AI model returned status ${response.status}.`
+        );
+      }
       throw createGeminiError(
         'BAD_AI_RESPONSE',
         `AI service returned status ${response.status}.`
@@ -181,7 +188,7 @@ async function callGeminiOnce(prompt, apiKey, model) {
 }
 
 /**
- * Call Gemini generateContent expecting JSON, with 15s timeout and 1 retry on transient failure.
+ * Call Gemini generateContent expecting JSON, with 15s timeout and automatic model fallback.
  */
 async function askGeminiJSON(prompt) {
   const cleanedPrompt = trimText(prompt);
@@ -197,18 +204,25 @@ async function askGeminiJSON(prompt) {
     );
   }
 
-  const model = trimText(process.env.GEMINI_MODEL) || DEFAULT_MODEL;
+  const preferredModel = trimText(process.env.GEMINI_MODEL) || DEFAULT_MODEL;
+  // Models to attempt in order: configured model first, followed by known available fallbacks
+  const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter((m) => m !== preferredModel)];
   const nonRetryableCodes = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT']);
 
-  // Attempt up to 2 times (initial request + 1 retry on transient/bad-format failure)
   let lastError;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      return await callGeminiOnce(cleanedPrompt, apiKey, model);
-    } catch (err) {
-      lastError = err;
-      if (nonRetryableCodes.has(err.code)) {
-        break;
+  for (const model of modelsToTry) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await callGeminiOnce(cleanedPrompt, apiKey, model);
+      } catch (err) {
+        lastError = err;
+        if (nonRetryableCodes.has(err.code)) {
+          throw err;
+        }
+        // If this model is deprecated or overloaded, jump straight to the next fallback model
+        if (err.code === 'MODEL_UNAVAILABLE') {
+          break;
+        }
       }
     }
   }

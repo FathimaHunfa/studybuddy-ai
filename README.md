@@ -29,7 +29,7 @@ Students often struggle to find simple, level-appropriate explanations for topic
 ## Technologies
 
 - **Backend:** Node.js, Express 5
-- **AI:** Google Gemini API (`gemini-2.5-flash`) via REST
+- **AI:** Google Gemini API (`gemini-3-flash-preview`) via REST
 - **Frontend:** Vanilla HTML, CSS (custom properties, CSS Grid/Flex), Vanilla JS (ES2020)
 - **Storage:** Browser `localStorage` (no database)
 - **Fonts:** Google Fonts — Inter + Noto Sans Tamil
@@ -68,7 +68,7 @@ Open `http://localhost:3000` in your browser.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `GEMINI_API_KEY` | ✅ | — | Google Gemini API key |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model identifier |
+| `GEMINI_MODEL` | No | `gemini-3-flash-preview` | Gemini model identifier |
 | `PORT` | No | `3000` | HTTP port |
 
 ---
