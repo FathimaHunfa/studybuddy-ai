@@ -13,18 +13,68 @@ const {
 
 const app = express();
 
-// Parse JSON request bodies
-app.use(express.json());
-
-// Configuration from environment variables (with safe fallbacks)
 const PORT = process.env.PORT || 3000;
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 20;
+const NON_RETRYABLE_CODES = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT']);
 
-// Warn at startup if API key is missing (keys are never hardcoded)
-if (!GEMINI_API_KEY) {
+// Warn at startup if API key is missing (keys are never logged or hardcoded)
+const configuredKey = trimText(process.env.GEMINI_API_KEY);
+if (!configuredKey || configuredKey === 'your_gemini_api_key_here') {
   console.warn('Warning: GEMINI_API_KEY is not set. Please add it to your .env file.');
 }
+
+// Parse JSON request bodies with a safe size limit
+app.use(express.json({ limit: '16kb' }));
+
+// Handle malformed JSON bodies cleanly instead of leaking stack traces
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid request format. Please try again.' });
+  }
+  return next(err);
+});
+
+/**
+ * Simple in-memory sliding-window rate limiter (max 20 requests/minute per IP).
+ */
+function createRateLimiter(windowMs, maxRequests) {
+  const requestLog = new Map();
+
+  const cleanup = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [ip, timestamps] of requestLog.entries()) {
+      const recent = timestamps.filter((ts) => ts > cutoff);
+      if (recent.length === 0) {
+        requestLog.delete(ip);
+      } else {
+        requestLog.set(ip, recent);
+      }
+    }
+  }, windowMs);
+  cleanup.unref();
+
+  return (req, res, next) => {
+    const clientIp = req.ip || req.socket?.remoteAddress || 'unknown';
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const recent = (requestLog.get(clientIp) || []).filter((ts) => ts > cutoff);
+
+    if (recent.length >= maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      res.set('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: 'You have made too many requests. Please wait a minute and try again.',
+      });
+    }
+
+    recent.push(now);
+    requestLog.set(clientIp, recent);
+    return next();
+  };
+}
+
+app.use('/api', createRateLimiter(RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS));
 
 // Serve static assets from the /public folder
 app.use(express.static(path.join(__dirname, 'public')));
@@ -33,6 +83,34 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/api/health', (req, res) => {
   res.json({ ok: true });
 });
+
+/**
+ * Map internal Gemini/validation errors to friendly HTTP responses without logging sensitive data.
+ */
+function handleApiError(res, err, routeLabel, badAiMessage) {
+  const code = err?.code || 'BAD_AI_RESPONSE';
+  console.error(`${routeLabel} error [${code}]`);
+
+  if (code === 'MISSING_API_KEY' || code === 'INVALID_API_KEY') {
+    return res.status(500).json({
+      error: 'The AI service is missing or has an invalid API key. Please check the server configuration.',
+    });
+  }
+
+  if (code === 'RATE_LIMIT') {
+    return res.status(429).json({
+      error: 'The AI service is busy right now. Please wait a moment and try again.',
+    });
+  }
+
+  if (code === 'NETWORK_ERROR' || code === 'TIMEOUT') {
+    return res.status(503).json({
+      error: 'Could not reach the AI service right now. Please check your connection and try again.',
+    });
+  }
+
+  return res.status(502).json({ error: badAiMessage });
+}
 
 /**
  * Return language-specific writing instructions for Gemini prompts.
@@ -52,18 +130,18 @@ function getLanguageInstruction(language) {
  */
 function buildExplainPrompt(topic, level, language) {
   return [
-    `You are StudyBuddy, a friendly AI study helper for students.`,
+    'You are StudyBuddy, a friendly AI study helper for students.',
     `Explain the topic "${topic}" for a ${level} level student.`,
     getLanguageInstruction(language),
-    `Return ONLY a valid JSON object with this exact shape:`,
-    `{`,
-    `  "summary": "A clear, simple 2-3 sentence overview of the topic",`,
-    `  "keyPoints": ["Point 1", "Point 2", "Point 3", "Point 4"],`,
-    `  "example": "A relatable real-world or study example"`,
-    `}`,
-    `Rules:`,
-    `- "keyPoints" must contain 4 to 5 short, easy-to-remember strings.`,
-    `- Do not include markdown or any text outside the JSON object.`,
+    'Return ONLY a valid JSON object with this exact shape:',
+    '{',
+    '  "summary": "A clear, simple 2-3 sentence overview of the topic",',
+    '  "keyPoints": ["Point 1", "Point 2", "Point 3", "Point 4"],',
+    '  "example": "A relatable real-world or study example"',
+    '}',
+    'Rules:',
+    '- "keyPoints" must contain 4 to 5 short, easy-to-remember strings.',
+    '- Do not include markdown or any text outside the JSON object.',
   ].join('\n');
 }
 
@@ -107,13 +185,12 @@ app.post('/api/explain', async (req, res) => {
     const validated = validateExplainResponse(rawResult);
     return res.json(validated);
   } catch (err) {
-    console.error('Error in POST /api/explain:', err.message);
-    const isMissingKey = err.message.includes('GEMINI_API_KEY');
-    const status = isMissingKey ? 500 : 502;
-    const message = isMissingKey
-      ? 'Server is missing the Gemini API key configuration.'
-      : 'Sorry, we could not generate an explanation right now. Please try again.';
-    return res.status(status).json({ error: message });
+    return handleApiError(
+      res,
+      err,
+      'POST /api/explain',
+      'The AI returned an unexpected explanation format. Please try again.'
+    );
   }
 });
 
@@ -122,25 +199,25 @@ app.post('/api/explain', async (req, res) => {
  */
 function buildQuizPrompt(topic, level, language) {
   return [
-    `You are StudyBuddy, a friendly AI study helper for students.`,
+    'You are StudyBuddy, a friendly AI study helper for students.',
     `Create a multiple-choice quiz on the topic "${topic}" for a ${level} level student.`,
     getLanguageInstruction(language),
-    `Return ONLY a valid JSON object with this exact shape:`,
-    `{`,
-    `  "questions": [`,
-    `    {`,
-    `      "question": "Question text",`,
-    `      "options": ["Option A", "Option B", "Option C", "Option D"],`,
-    `      "correctIndex": 0,`,
-    `      "explanation": "Short explanation of why the correct option is right"`,
-    `    }`,
-    `  ]`,
-    `}`,
-    `Rules:`,
-    `- "questions" must contain EXACTLY 5 questions.`,
-    `- Each question must have EXACTLY 4 distinct options and only one correct answer.`,
-    `- "correctIndex" must be an integer from 0 to 3 matching the correct option.`,
-    `- Do not include markdown or any text outside the JSON object.`,
+    'Return ONLY a valid JSON object with this exact shape:',
+    '{',
+    '  "questions": [',
+    '    {',
+    '      "question": "Question text",',
+    '      "options": ["Option A", "Option B", "Option C", "Option D"],',
+    '      "correctIndex": 0,',
+    '      "explanation": "Short explanation of why the correct option is right"',
+    '    }',
+    '  ]',
+    '}',
+    'Rules:',
+    '- "questions" must contain EXACTLY 5 questions.',
+    '- Each question must have EXACTLY 4 distinct options and only one correct answer.',
+    '- "correctIndex" must be an integer from 0 to 3 matching the correct option.',
+    '- Do not include markdown or any text outside the JSON object.',
   ].join('\n');
 }
 
@@ -213,19 +290,18 @@ app.post('/api/quiz', async (req, res) => {
       return res.json(validated);
     } catch (err) {
       lastError = err;
-      if (err.message.includes('GEMINI_API_KEY')) {
+      if (NON_RETRYABLE_CODES.has(err.code)) {
         break;
       }
     }
   }
 
-  console.error('Error in POST /api/quiz:', lastError.message);
-  const isMissingKey = lastError.message.includes('GEMINI_API_KEY');
-  const status = isMissingKey ? 500 : 502;
-  const message = isMissingKey
-    ? 'Server is missing the Gemini API key configuration.'
-    : 'Sorry, we could not generate a valid quiz right now. Please try again.';
-  return res.status(status).json({ error: message });
+  return handleApiError(
+    res,
+    lastError,
+    'POST /api/quiz',
+    'The AI returned an unexpected quiz format. Please try again.'
+  );
 });
 
 /**
@@ -237,27 +313,27 @@ function buildRevisionPrompt(weakTopics, language) {
     .join('\n');
 
   return [
-    `You are StudyBuddy, a friendly AI study helper for students.`,
-    `A student is struggling with these topics:`,
+    'You are StudyBuddy, a friendly AI study helper for students.',
+    'A student is struggling with these topics:',
     topicList,
     getLanguageInstruction(language),
-    `Create a simple 3-day revision plan to help them improve.`,
-    `Return ONLY a valid JSON object with this exact shape:`,
-    `{`,
-    `  "days": [`,
-    `    {`,
-    `      "day": 1,`,
-    `      "focus": "One clear sentence about what this day covers",`,
-    `      "tasks": ["Task 1", "Task 2", "Task 3"],`,
-    `      "tips": ["Tip 1", "Tip 2"]`,
-    `    }`,
-    `  ]`,
-    `}`,
-    `Rules:`,
-    `- "days" must contain EXACTLY 3 objects (day 1, 2, 3).`,
-    `- "tasks" must have EXACTLY 3 non-empty strings per day.`,
-    `- "tips" must have EXACTLY 2 non-empty strings per day.`,
-    `- Do not include markdown or any text outside the JSON object.`,
+    'Create a simple 3-day revision plan to help them improve.',
+    'Return ONLY a valid JSON object with this exact shape:',
+    '{',
+    '  "days": [',
+    '    {',
+    '      "day": 1,',
+    '      "focus": "One clear sentence about what this day covers",',
+    '      "tasks": ["Task 1", "Task 2", "Task 3"],',
+    '      "tips": ["Tip 1", "Tip 2"]',
+    '    }',
+    '  ]',
+    '}',
+    'Rules:',
+    '- "days" must contain EXACTLY 3 objects (day 1, 2, 3).',
+    '- "tasks" must have EXACTLY 3 non-empty strings per day.',
+    '- "tips" must have EXACTLY 2 non-empty strings per day.',
+    '- Do not include markdown or any text outside the JSON object.',
   ].join('\n');
 }
 
@@ -279,14 +355,14 @@ function validateRevisionResponse(data) {
     const day = Number(item.day);
     const focus = trimText(item.focus);
     const tasks = Array.isArray(item.tasks) ? item.tasks.map(trimText).filter(Boolean) : [];
-    const tips  = Array.isArray(item.tips)  ? item.tips.map(trimText).filter(Boolean)  : [];
+    const tips = Array.isArray(item.tips) ? item.tips.map(trimText).filter(Boolean) : [];
 
     if (!Number.isInteger(day) || day < 1 || day > 3) {
       throw new Error(`Day entry ${idx + 1} has an invalid day number.`);
     }
     if (!focus) throw new Error(`Day ${day} is missing a focus sentence.`);
     if (tasks.length !== 3) throw new Error(`Day ${day} must have exactly 3 tasks.`);
-    if (tips.length  !== 2) throw new Error(`Day ${day} must have exactly 2 tips.`);
+    if (tips.length !== 2) throw new Error(`Day ${day} must have exactly 2 tips.`);
 
     return { day, focus, tasks, tips };
   });
@@ -296,7 +372,6 @@ function validateRevisionResponse(data) {
 
 // Feature 3: Revision plan endpoint
 app.post('/api/revision', async (req, res) => {
-  // Validate weakTopics input
   const rawTopics = req.body?.weakTopics;
   if (!Array.isArray(rawTopics) || rawTopics.length === 0) {
     return res.status(400).json({ error: 'weakTopics must be a non-empty array.' });
@@ -305,7 +380,6 @@ app.post('/api/revision', async (req, res) => {
     return res.status(400).json({ error: 'weakTopics may contain at most 5 topics.' });
   }
 
-  // Validate each { topic, score } entry
   let weakTopics;
   try {
     weakTopics = rawTopics.map((item, idx) => {
@@ -323,7 +397,6 @@ app.post('/api/revision', async (req, res) => {
     return res.status(400).json({ error: err.message });
   }
 
-  // Validate language
   let language;
   try {
     language = validateLanguage(req.body?.language);
@@ -342,21 +415,19 @@ app.post('/api/revision', async (req, res) => {
       return res.json(validated);
     } catch (err) {
       lastError = err;
-      if (err.message.includes('GEMINI_API_KEY')) break;
+      if (NON_RETRYABLE_CODES.has(err.code)) break;
     }
   }
 
-  console.error('Error in POST /api/revision:', lastError.message);
-  const isMissingKey = lastError.message.includes('GEMINI_API_KEY');
-  return res.status(isMissingKey ? 500 : 502).json({
-    error: isMissingKey
-      ? 'Server is missing the Gemini API key configuration.'
-      : 'Sorry, we could not generate a revision plan right now. Please try again.',
-  });
+  return handleApiError(
+    res,
+    lastError,
+    'POST /api/revision',
+    'The AI returned an unexpected revision plan format. Please try again.'
+  );
 });
 
 // Start Express server
 app.listen(PORT, () => {
   console.log(`StudyBuddy server is running on http://localhost:${PORT}`);
-  console.log(`Configured Gemini Model: ${GEMINI_MODEL}`);
 });

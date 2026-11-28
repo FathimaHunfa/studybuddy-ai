@@ -11,7 +11,7 @@
   <!-- ── Shared Navigation ── -->
   <nav class="site-nav" aria-label="Main navigation">
     <a href="index.html" class="site-nav__brand">📚 StudyBuddy</a>
-    <button class="site-nav__toggle" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
+    <button class="site-nav__toggle" type="button" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
     <ul class="site-nav__links" id="main-nav-links" role="list">
       <li><a href="index.html"    class="site-nav__link">Learn</a></li>
       <li><a href="quiz.html"     class="site-nav__link" aria-current="page">Quiz</a></li>
@@ -58,12 +58,12 @@
             </select>
           </div>
         </div>
-        <button type="submit" class="btn btn--primary btn--lg">Start Quiz</button>
+        <button type="submit" id="setup-submit-btn" class="btn btn--primary btn--lg">Start Quiz</button>
       </form>
     </section>
 
     <!-- Loading -->
-    <div id="loading-state" class="card loading-state hidden" aria-live="polite" aria-busy="true">
+    <div id="loading-state" class="card loading-state hidden" role="status" aria-live="polite" aria-busy="false">
       🧠 Generating 5 quiz questions…
     </div>
 
@@ -73,7 +73,7 @@
     <!-- Score banner (shown after submit) -->
     <section id="score-section" class="card score-banner hidden" aria-label="Your score">
       <p id="score-text" class="score-banner__value"></p>
-      <div class="btn-row" style="justify-content:center;">
+      <div class="btn-row btn-row--center">
         <button type="button" id="try-again-btn" class="btn btn--primary">Try again</button>
         <button type="button" id="progress-btn" class="btn btn--accent">View my progress</button>
       </div>
@@ -95,7 +95,7 @@
           No quiz loaded yet. Use the <strong>Learn</strong> page to explore a topic first,
           then hit "Take a quiz on this topic" — or fill in the form above.
         </p>
-        <div class="btn-row" style="justify-content:center;">
+        <div class="btn-row btn-row--center">
           <a href="index.html" class="btn btn--ghost">Go to Learn</a>
         </div>
       </div>
@@ -103,7 +103,12 @@
 
   </main>
 
+  <footer class="site-footer">
+    <p class="site-footer__note">AI can make mistakes. Check important facts.</p>
+  </footer>
+
   <script src="nav.js" defer></script>
+  <script src="utils.js" defer></script>
   <script src="quiz.js" defer></script>
 </body>
 </html>

@@ -1,285 +1,123 @@
-// Frontend logic for StudyBuddy Progress page (uses textContent only, never innerHTML)
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyBuddy – My Progress</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
 
-const PROGRESS_STORAGE_KEY = 'studybuddy_progress';
+  <!-- ── Shared Navigation ── -->
+  <nav class="site-nav" aria-label="Main navigation">
+    <a href="index.html" class="site-nav__brand">📚 StudyBuddy</a>
+    <button class="site-nav__toggle" type="button" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
+    <ul class="site-nav__links" id="main-nav-links" role="list">
+      <li><a href="index.html"    class="site-nav__link">Learn</a></li>
+      <li><a href="quiz.html"     class="site-nav__link">Quiz</a></li>
+      <li><a href="progress.html" class="site-nav__link" aria-current="page">My Progress</a></li>
+    </ul>
+  </nav>
 
-const emptyState      = document.getElementById('empty-state');
-const progressContent = document.getElementById('progress-content');
-const statQuizzes     = document.getElementById('stat-quizzes');
-const statAverage     = document.getElementById('stat-average');
-const statWeakest     = document.getElementById('stat-weakest');
-const topicsList      = document.getElementById('topics-list');
-const clearBtn        = document.getElementById('clear-btn');
+  <!-- ── Page content ── -->
+  <main class="page-wrap" id="main-content">
 
-// Revision plan elements
-const revisionAllGood  = document.getElementById('revision-all-good');
-const revisionTrigger  = document.getElementById('revision-trigger');
-const revisionBtn      = document.getElementById('revision-btn');
-const revisionLoading  = document.getElementById('revision-loading');
-const revisionError    = document.getElementById('revision-error');
-const revisionPlan     = document.getElementById('revision-plan');
+    <h1 class="page-title">My Progress</h1>
+    <p class="page-subtitle">Track every quiz you have completed and find the topics that need more practice.</p>
 
-// Store current weak topics and language for the revision call
-let currentWeakTopics = [];
-let currentLanguage   = 'English';
+    <!-- Empty state (no quizzes yet) -->
+    <section id="empty-state" class="card hidden" aria-label="No progress yet">
+      <div class="empty-state">
+        <div class="empty-state__icon">📊</div>
+        <p class="empty-state__text">
+          You haven't completed any quizzes yet.<br>
+          Explore a topic and take a quiz to see your progress here!
+        </p>
+        <div class="btn-row btn-row--center">
+          <a href="index.html" class="btn btn--primary btn--lg">Start learning</a>
+          <a href="quiz.html"  class="btn btn--ghost btn--lg">Go to Quiz</a>
+        </div>
+      </div>
+    </section>
 
-/**
- * Safely read quiz history array from localStorage.
- */
-function loadProgress() {
-  try {
-    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+    <!-- Progress content (shown when data exists) -->
+    <section id="progress-content" class="hidden" aria-label="Progress summary and history">
 
-/**
- * Format ISO date string into a readable local date.
- */
-function formatDate(isoDate) {
-  const d = new Date(isoDate);
-  if (Number.isNaN(d.getTime())) return 'Unknown date';
-  return d.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+      <!-- Summary stats -->
+      <div class="summary-grid" role="list" aria-label="Progress statistics">
+        <div class="stat-box" role="listitem">
+          <div class="stat-box__label">Quizzes Taken</div>
+          <div id="stat-quizzes" class="stat-box__value">0</div>
+        </div>
+        <div class="stat-box" role="listitem">
+          <div class="stat-box__label">Average Score</div>
+          <div id="stat-average" class="stat-box__value">0%</div>
+        </div>
+        <div class="stat-box" role="listitem">
+          <div class="stat-box__label">Weakest Topic</div>
+          <div id="stat-weakest" class="stat-box__value">—</div>
+        </div>
+      </div>
 
-/**
- * Group newest-first entries by topic so each topic shows its latest result.
- */
-function getLatestByTopic(entries) {
-  const seen = new Set();
-  const latest = [];
+      <!-- Per-topic list -->
+      <div class="card" aria-label="Topic history">
+        <h2 class="card__title">Topics</h2>
+        <div id="topics-list"></div>
+      </div>
 
-  for (const item of entries) {
-    if (!item || typeof item.topic !== 'string') continue;
-    const key = item.topic.trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    latest.push(item);
-  }
+      <!-- Revision plan section -->
+      <section id="revision-section" aria-label="Revision plan">
 
-  return latest;
-}
+        <!-- No weak topics: encouraging message -->
+        <div id="revision-all-good" class="card hidden">
+          <div class="empty-state">
+            <div class="empty-state__icon">🌟</div>
+            <p class="empty-state__text">
+              Great work! All your topics are above 60%. Keep it up and try a new topic to keep growing.
+            </p>
+            <div class="btn-row btn-row--center">
+              <a href="index.html" class="btn btn--primary">Try a new topic</a>
+            </div>
+          </div>
+        </div>
 
-function calcPercentage(score, total) {
-  if (!total || total <= 0) return 0;
-  return Math.round((score / total) * 100);
-}
+        <!-- Button to trigger plan generation -->
+        <div id="revision-trigger" class="revision-trigger hidden">
+          <button type="button" id="revision-btn" class="btn btn--accent btn--lg">
+            📋 Build my revision plan
+          </button>
+        </div>
 
-function renderProgress() {
-  const entries = loadProgress();
+        <!-- Loading state for revision plan -->
+        <div id="revision-loading" class="card loading-state hidden" role="status" aria-live="polite" aria-busy="false">
+          ✨ Generating your 3-day revision plan…
+        </div>
 
-  if (!entries.length) {
-    progressContent.classList.add('hidden');
-    emptyState.classList.remove('hidden');
-    return;
-  }
+        <!-- Error for revision plan -->
+        <div id="revision-error" class="error-box hidden" role="alert" aria-live="assertive"></div>
 
-  emptyState.classList.add('hidden');
-  progressContent.classList.remove('hidden');
+        <!-- 3-day plan cards -->
+        <div id="revision-plan" aria-label="3-day revision plan"></div>
 
-  // Summary statistics across all completed quizzes
-  const totalQuizzes = entries.length;
-  const totalPercentage = entries.reduce(
-    (sum, item) => sum + calcPercentage(Number(item.score) || 0, Number(item.total) || 5),
-    0
-  );
-  const avgPercentage = Math.round(totalPercentage / totalQuizzes);
+      </section>
 
-  const latestTopics = getLatestByTopic(entries);
+      <!-- Clear button -->
+      <div class="clear-row">
+        <button type="button" id="clear-btn" class="btn btn--danger">
+          Clear my progress
+        </button>
+      </div>
 
-  // Find weakest topic based on latest percentage
-  let weakest = latestTopics[0];
-  let weakestPct = weakest ? calcPercentage(weakest.score, weakest.total || 5) : 100;
-  for (const item of latestTopics) {
-    const pct = calcPercentage(item.score, item.total || 5);
-    if (pct < weakestPct) {
-      weakest = item;
-      weakestPct = pct;
-    }
-  }
+    </section>
 
-  statQuizzes.textContent = String(totalQuizzes);
-  statAverage.textContent = `${avgPercentage}%`;
-  statWeakest.textContent = weakest ? `${weakest.topic} (${weakestPct}%)` : '-';
+  </main>
 
-  // Build weak topics list (below 60%) for revision plan
-  currentWeakTopics = latestTopics
-    .filter((item) => calcPercentage(item.score, item.total || 5) < 60)
-    .slice(0, 5)
-    .map((item) => ({ topic: item.topic, score: Number(item.score) || 0 }));
+  <footer class="site-footer">
+    <p class="site-footer__note">AI can make mistakes. Check important facts.</p>
+  </footer>
 
-  // Detect most common language from recent entries for revision prompt
-  const langCount = {};
-  latestTopics.forEach((item) => {
-    if (item.language) langCount[item.language] = (langCount[item.language] || 0) + 1;
-  });
-  currentLanguage = Object.keys(langCount).sort((a, b) => langCount[b] - langCount[a])[0] || 'English';
-
-  // Show revision UI depending on whether there are weak topics
-  revisionAllGood.classList.toggle('hidden', currentWeakTopics.length > 0);
-  revisionTrigger.classList.toggle('hidden', currentWeakTopics.length === 0);
-  revisionPlan.replaceChildren();
-  revisionError.textContent = '';
-  revisionError.classList.add('hidden');
-  revisionLoading.classList.add('hidden');
-
-  // Render per-topic list with latest score, percentage, date, bar, and badge
-  topicsList.replaceChildren();
-
-  latestTopics.forEach((item) => {
-    const total = Number(item.total) || 5;
-    const score = Number(item.score) || 0;
-    const pct = calcPercentage(score, total);
-
-    const row = document.createElement('div');
-    row.className = 'topic-row';
-
-    const header = document.createElement('div');
-    header.className = 'topic-row__header';
-
-    const title = document.createElement('span');
-    title.className = 'topic-row__title';
-    title.textContent = item.topic;
-    header.appendChild(title);
-
-    if (pct < 60) {
-      const badge = document.createElement('span');
-      badge.className = 'badge badge--warn';
-      badge.textContent = 'Needs revision';
-      header.appendChild(badge);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'topic-row__meta';
-    meta.textContent = `Latest score: ${score}/${total} (${pct}%) • ${item.level} • ${item.language} • ${formatDate(item.date)}`;
-
-    const barTrack = document.createElement('div');
-    barTrack.className = 'bar-track';
-
-    const barFill = document.createElement('div');
-    barFill.className = pct < 60 ? 'bar-fill bar-fill--low' : 'bar-fill';
-    barFill.style.width = `${pct}%`;
-
-    barTrack.appendChild(barFill);
-    row.appendChild(header);
-    row.appendChild(meta);
-    row.appendChild(barTrack);
-    topicsList.appendChild(row);
-  });
-}
-
-clearBtn.addEventListener('click', () => {
-  const confirmed = window.confirm('Are you sure you want to clear all your quiz progress?');
-  if (!confirmed) return;
-
-  try {
-    localStorage.removeItem(PROGRESS_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-
-  renderProgress();
-});
-
-// ── Revision plan ──────────────────────────────────────────
-
-/**
- * Render the validated 3-day revision plan as DOM cards (textContent only).
- */
-function renderRevisionPlan(data) {
-  revisionPlan.replaceChildren();
-
-  data.days.forEach((day) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-
-    // Day heading
-    const heading = document.createElement('h3');
-    heading.className = 'card__title';
-    heading.textContent = `Day ${day.day}: ${day.focus}`;
-    card.appendChild(heading);
-
-    // Tasks list
-    const tasksLabel = document.createElement('p');
-    tasksLabel.style.fontWeight = '600';
-    tasksLabel.style.marginBottom = '0.35rem';
-    tasksLabel.textContent = 'Tasks';
-    card.appendChild(tasksLabel);
-
-    const tasksList = document.createElement('ul');
-    tasksList.style.margin = '0 0 1rem';
-    tasksList.style.paddingLeft = '1.3rem';
-    day.tasks.forEach((task) => {
-      const li = document.createElement('li');
-      li.textContent = task;
-      tasksList.appendChild(li);
-    });
-    card.appendChild(tasksList);
-
-    // Tips list
-    const tipsLabel = document.createElement('p');
-    tipsLabel.style.fontWeight = '600';
-    tipsLabel.style.marginBottom = '0.35rem';
-    tipsLabel.textContent = '💡 Tips';
-    card.appendChild(tipsLabel);
-
-    const tipsList = document.createElement('ul');
-    tipsList.style.margin = '0';
-    tipsList.style.paddingLeft = '1.3rem';
-    day.tips.forEach((tip) => {
-      const li = document.createElement('li');
-      li.textContent = tip;
-      tipsList.appendChild(li);
-    });
-    card.appendChild(tipsList);
-
-    revisionPlan.appendChild(card);
-  });
-}
-
-revisionBtn.addEventListener('click', async () => {
-  revisionError.textContent = '';
-  revisionError.classList.add('hidden');
-  revisionPlan.replaceChildren();
-  revisionLoading.classList.remove('hidden');
-  revisionBtn.disabled = true;
-  revisionBtn.textContent = 'Generating…';
-
-  try {
-    const response = await fetch('/api/revision', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        weakTopics: currentWeakTopics,
-        language: currentLanguage,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      revisionError.textContent = data.error || 'Could not generate a revision plan. Please try again.';
-      revisionError.classList.remove('hidden');
-      return;
-    }
-
-    revisionTrigger.classList.add('hidden');
-    renderRevisionPlan(data);
-  } catch {
-    revisionError.textContent = 'Network error. Please check your connection and try again.';
-    revisionError.classList.remove('hidden');
-  } finally {
-    revisionLoading.classList.add('hidden');
-    revisionBtn.disabled = false;
-    revisionBtn.textContent = '📋 Build my revision plan';
-  }
-});
-
-renderProgress();
+  <script src="nav.js" defer></script>
+  <script src="utils.js" defer></script>
+  <script src="progress.js" defer></script>
+</body>
+</html>

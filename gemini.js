@@ -9,6 +9,15 @@ const ALLOWED_LEVELS = ['School', 'A/L', 'University'];
 const ALLOWED_LANGUAGES = ['English', 'Tamil', 'Tamil + English'];
 
 /**
+ * Create an Error with a machine-readable error code for safe error mapping.
+ */
+function createGeminiError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+/**
  * Trim whitespace from string input; returns empty string for non-strings.
  */
 function trimText(value) {
@@ -72,14 +81,14 @@ function stripCodeFences(text) {
  */
 function parseGeminiJSON(rawText) {
   if (typeof rawText !== 'string' || !rawText.trim()) {
-    throw new Error('Gemini returned an empty response.');
+    throw createGeminiError('BAD_AI_RESPONSE', 'Gemini returned an empty response.');
   }
 
   const cleaned = stripCodeFences(rawText);
   try {
     return JSON.parse(cleaned);
-  } catch (err) {
-    throw new Error(`Invalid JSON returned by Gemini: ${err.message}`);
+  } catch {
+    throw createGeminiError('BAD_AI_RESPONSE', 'Gemini returned invalid JSON.');
   }
 }
 
@@ -109,57 +118,98 @@ async function callGeminiOnce(prompt, apiKey, model) {
     });
 
     if (!response.ok) {
-      let errorDetail = response.statusText;
-      try {
-        const errBody = await response.json();
-        errorDetail = errBody?.error?.message || errorDetail;
-      } catch {
-        // Ignore JSON parse failure on error body
+      if (response.status === 429) {
+        throw createGeminiError(
+          'RATE_LIMIT',
+          'AI service rate limit reached. Please wait a moment and try again.'
+        );
       }
-      throw new Error(`Gemini API request failed (${response.status}): ${errorDetail}`);
+      if (response.status === 401 || response.status === 403) {
+        throw createGeminiError(
+          'INVALID_API_KEY',
+          'Gemini API key was rejected by the AI service.'
+        );
+      }
+      if (response.status === 400) {
+        let errorMessage = '';
+        try {
+          const errBody = await response.json();
+          errorMessage = String(errBody?.error?.message || '').toLowerCase();
+        } catch {
+          // Ignore parse failure on error body
+        }
+        if (errorMessage.includes('api key')) {
+          throw createGeminiError(
+            'INVALID_API_KEY',
+            'Gemini API key is invalid.'
+          );
+        }
+      }
+      throw createGeminiError(
+        'BAD_AI_RESPONSE',
+        `AI service returned status ${response.status}.`
+      );
     }
 
-    const data = await response.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw createGeminiError('BAD_AI_RESPONSE', 'AI service returned unreadable JSON.');
+    }
 
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {
-      throw new Error('Gemini response did not contain any text content.');
+      throw createGeminiError('BAD_AI_RESPONSE', 'Gemini response did not contain any text content.');
     }
 
     return parseGeminiJSON(text);
   } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error(`Gemini API request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
+    if (err.code) {
+      throw err;
     }
-    throw err;
+    if (err.name === 'AbortError') {
+      throw createGeminiError(
+        'TIMEOUT',
+        `AI request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+      );
+    }
+    throw createGeminiError('NETWORK_ERROR', 'Unable to reach the AI service.');
   } finally {
     clearTimeout(timer);
   }
 }
 
 /**
- * Call Gemini generateContent expecting JSON, with 15s timeout and 1 retry on failure.
+ * Call Gemini generateContent expecting JSON, with 15s timeout and 1 retry on transient failure.
  */
 async function askGeminiJSON(prompt) {
   const cleanedPrompt = trimText(prompt);
   if (!cleanedPrompt) {
-    throw new Error('Prompt must be a non-empty string.');
+    throw createGeminiError('BAD_REQUEST', 'Prompt must be a non-empty string.');
   }
 
   const apiKey = trimText(process.env.GEMINI_API_KEY);
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is missing. Please set it in your .env file.');
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    throw createGeminiError(
+      'MISSING_API_KEY',
+      'GEMINI_API_KEY is missing. Please set it in your .env file.'
+    );
   }
 
   const model = trimText(process.env.GEMINI_MODEL) || DEFAULT_MODEL;
+  const nonRetryableCodes = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT']);
 
-  // Attempt up to 2 times (initial request + 1 retry on failure)
+  // Attempt up to 2 times (initial request + 1 retry on transient/bad-format failure)
   let lastError;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       return await callGeminiOnce(cleanedPrompt, apiKey, model);
     } catch (err) {
       lastError = err;
+      if (nonRetryableCodes.has(err.code)) {
+        break;
+      }
     }
   }
 
@@ -172,9 +222,4 @@ module.exports = {
   validateTopic,
   validateLevel,
   validateLanguage,
-  stripCodeFences,
-  parseGeminiJSON,
-  ALLOWED_LEVELS,
-  ALLOWED_LANGUAGES,
-  MAX_TOPIC_LENGTH,
 };

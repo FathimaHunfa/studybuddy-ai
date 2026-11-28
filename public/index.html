@@ -11,7 +11,7 @@
   <!-- ── Shared Navigation ── -->
   <nav class="site-nav" aria-label="Main navigation">
     <a href="index.html" class="site-nav__brand">📚 StudyBuddy</a>
-    <button class="site-nav__toggle" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
+    <button class="site-nav__toggle" type="button" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
     <ul class="site-nav__links" id="main-nav-links" role="list">
       <li><a href="index.html"    class="site-nav__link" aria-current="page">Learn</a></li>
       <li><a href="quiz.html"     class="site-nav__link">Quiz</a></li>
@@ -72,7 +72,7 @@
     </section>
 
     <!-- Loading state -->
-    <div id="loading-state" class="card loading-state hidden" aria-live="polite" aria-busy="true">
+    <div id="loading-state" class="card loading-state hidden" role="status" aria-live="polite" aria-busy="false">
       ✨ Generating a simple explanation…
     </div>
 
@@ -89,7 +89,7 @@
 
       <div class="card" id="keypoints-card">
         <h2 class="card__title">Key Points</h2>
-        <ul id="keypoints-list" style="margin:0;padding-left:1.3rem;"></ul>
+        <ul id="keypoints-list" class="plain-list"></ul>
       </div>
 
       <div class="card" id="example-card">
@@ -113,7 +113,7 @@
           StudyBuddy will give you a summary, key points and a real-world example —<br>
           in English, Tamil, or a mix of both.
         </p>
-        <div class="btn-row" style="justify-content:center;">
+        <div class="btn-row btn-row--center">
           <a href="quiz.html" class="btn btn--ghost">Jump to Quiz instead</a>
         </div>
       </div>
@@ -121,7 +121,12 @@
 
   </main>
 
+  <footer class="site-footer">
+    <p class="site-footer__note">AI can make mistakes. Check important facts.</p>
+  </footer>
+
   <script src="nav.js" defer></script>
+  <script src="utils.js" defer></script>
   <script src="explain.js" defer></script>
 </body>
 </html>

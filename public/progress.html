@@ -11,7 +11,7 @@
   <!-- ── Shared Navigation ── -->
   <nav class="site-nav" aria-label="Main navigation">
     <a href="index.html" class="site-nav__brand">📚 StudyBuddy</a>
-    <button class="site-nav__toggle" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
+    <button class="site-nav__toggle" type="button" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
     <ul class="site-nav__links" id="main-nav-links" role="list">
       <li><a href="index.html"    class="site-nav__link">Learn</a></li>
       <li><a href="quiz.html"     class="site-nav__link">Quiz</a></li>
@@ -33,7 +33,7 @@
           You haven't completed any quizzes yet.<br>
           Explore a topic and take a quiz to see your progress here!
         </p>
-        <div class="btn-row" style="justify-content:center;">
+        <div class="btn-row btn-row--center">
           <a href="index.html" class="btn btn--primary btn--lg">Start learning</a>
           <a href="quiz.html"  class="btn btn--ghost btn--lg">Go to Quiz</a>
         </div>
@@ -75,21 +75,21 @@
             <p class="empty-state__text">
               Great work! All your topics are above 60%. Keep it up and try a new topic to keep growing.
             </p>
-            <div class="btn-row" style="justify-content:center;">
+            <div class="btn-row btn-row--center">
               <a href="index.html" class="btn btn--primary">Try a new topic</a>
             </div>
           </div>
         </div>
 
         <!-- Button to trigger plan generation -->
-        <div id="revision-trigger" class="hidden" style="margin-bottom:1.25rem;">
+        <div id="revision-trigger" class="revision-trigger hidden">
           <button type="button" id="revision-btn" class="btn btn--accent btn--lg">
             📋 Build my revision plan
           </button>
         </div>
 
         <!-- Loading state for revision plan -->
-        <div id="revision-loading" class="card loading-state hidden" aria-live="polite" aria-busy="true">
+        <div id="revision-loading" class="card loading-state hidden" role="status" aria-live="polite" aria-busy="false">
           ✨ Generating your 3-day revision plan…
         </div>
 
@@ -102,7 +102,7 @@
       </section>
 
       <!-- Clear button -->
-      <div style="text-align:right; margin-top:0.5rem;">
+      <div class="clear-row">
         <button type="button" id="clear-btn" class="btn btn--danger">
           Clear my progress
         </button>
@@ -112,7 +112,12 @@
 
   </main>
 
+  <footer class="site-footer">
+    <p class="site-footer__note">AI can make mistakes. Check important facts.</p>
+  </footer>
+
   <script src="nav.js" defer></script>
+  <script src="utils.js" defer></script>
   <script src="progress.js" defer></script>
 </body>
 </html>
