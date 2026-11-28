@@ -5,11 +5,15 @@
    * Return a clear, friendly error message based on HTTP status or network state.
    */
   function getFriendlyErrorMessage(response, data, err) {
+    if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') {
+      return 'You opened this file directly from disk (file://). Please start the server with "npm start" in your terminal and visit http://localhost:3000 instead.';
+    }
+
     if (err || !response) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         return 'You appear to be offline. Please check your internet connection and try again.';
       }
-      return 'Could not connect to StudyBuddy. Please check your internet connection and try again.';
+      return 'Could not connect to StudyBuddy. Please make sure the server is running ("npm start") and refresh http://localhost:3000.';
     }
 
     if (data && typeof data.error === 'string' && data.error.trim()) {
