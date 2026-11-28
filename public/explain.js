@@ -1,38 +1,30 @@
 // Frontend logic for StudyBuddy Feature 1: Simple Explanation
 
-const onboardingCard = document.getElementById('onboarding-card');
-const form = document.getElementById('explain-form');
-const topicInput = document.getElementById('topic-input');
-const levelSelect = document.getElementById('level-select');
-const languageSelect = document.getElementById('language-select');
-const submitBtn = document.getElementById('submit-btn');
+const { postJSON, showError, clearError, setLoadingBanner } = window.StudyBuddyUI;
 
-const loadingState = document.getElementById('loading-state');
-const errorBox = document.getElementById('error-box');
-const resultsSection = document.getElementById('results-section');
+const onboardingCard  = document.getElementById('onboarding-card');
+const form            = document.getElementById('explain-form');
+const topicInput      = document.getElementById('topic-input');
+const levelSelect     = document.getElementById('level-select');
+const languageSelect  = document.getElementById('language-select');
+const submitBtn       = document.getElementById('submit-btn');
+const loadingState    = document.getElementById('loading-state');
+const errorBox        = document.getElementById('error-box');
+const resultsSection  = document.getElementById('results-section');
+const summaryText     = document.getElementById('summary-text');
+const keyPointsList   = document.getElementById('keypoints-list');
+const exampleText     = document.getElementById('example-text');
+const quizBtn         = document.getElementById('quiz-btn');
 
-const summaryText = document.getElementById('summary-text');
-const keyPointsList = document.getElementById('keypoints-list');
-const exampleText = document.getElementById('example-text');
-const quizBtn = document.getElementById('quiz-btn');
-
-// Track the last explained selection for the quiz button
+// Track the last successfully explained selection for the quiz button
 let currentSelection = { topic: '', level: 'School', language: 'English' };
-
-function showError(message) {
-  errorBox.textContent = message;
-  errorBox.classList.remove('hidden');
-}
-
-function clearError() {
-  errorBox.textContent = '';
-  errorBox.classList.add('hidden');
-}
+// Track the last submitted params so the Retry button can re-use them
+let lastSubmittedParams = null;
 
 function setLoading(isLoading) {
   submitBtn.disabled = isLoading;
-  submitBtn.textContent = isLoading ? 'Explaining...' : 'Explain Topic';
-  loadingState.classList.toggle('hidden', !isLoading);
+  submitBtn.textContent = isLoading ? 'Explaining…' : 'Explain Topic';
+  setLoadingBanner(loadingState, isLoading);
 }
 
 function renderExplanation(data) {
@@ -52,55 +44,51 @@ function renderExplanation(data) {
   resultsSection.classList.remove('hidden');
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  clearError();
-
-  const topic = topicInput.value.trim();
-  const level = levelSelect.value;
-  const language = languageSelect.value;
-
-  if (!topic) {
-    showError('Please enter a topic to explain.');
-    return;
-  }
-
-  if (topic.length > 100) {
-    showError('Topic must be 100 characters or fewer.');
-    return;
-  }
-
+async function requestExplanation(params) {
+  clearError(errorBox);
   resultsSection.classList.add('hidden');
   setLoading(true);
 
   try {
-    const response = await fetch('/api/explain', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic, level, language }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      showError(data.error || 'Something went wrong. Please try again.');
-      return;
-    }
-
-    currentSelection = { topic, level, language };
+    const data = await postJSON('/api/explain', params);
+    currentSelection = { topic: params.topic, level: params.level, language: params.language };
     renderExplanation(data);
-  } catch {
-    showError('Network error. Please check your connection and try again.');
+  } catch (err) {
+    showError(errorBox, err.message, () => requestExplanation(params));
   } finally {
     setLoading(false);
   }
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  clearError(errorBox);
+
+  const topic    = topicInput.value.trim();
+  const level    = levelSelect.value;
+  const language = languageSelect.value;
+
+  if (!topic) {
+    showError(errorBox, 'Please enter a topic to explain.');
+    topicInput.focus();
+    return;
+  }
+
+  if (topic.length > 100) {
+    showError(errorBox, 'Topic must be 100 characters or fewer.');
+    topicInput.focus();
+    return;
+  }
+
+  lastSubmittedParams = { topic, level, language };
+  requestExplanation(lastSubmittedParams);
 });
 
 // Navigate to quiz page with the current topic, level, and language
 quizBtn.addEventListener('click', () => {
   const params = new URLSearchParams({
-    topic: currentSelection.topic || topicInput.value.trim(),
-    level: currentSelection.level || levelSelect.value,
+    topic:    currentSelection.topic    || topicInput.value.trim(),
+    level:    currentSelection.level    || levelSelect.value,
     language: currentSelection.language || languageSelect.value,
   });
   window.location.href = `quiz.html?${params.toString()}`;
