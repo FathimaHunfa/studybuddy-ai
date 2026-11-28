@@ -233,7 +233,12 @@ function renderRevisionPlan(data) {
   });
 }
 
-revisionBtn.addEventListener('click', async () => {
+/**
+ * Fetch and render the revision plan.
+ * Extracted so the Retry button can invoke it directly without going through .click()
+ * on a potentially still-disabled button.
+ */
+async function fetchRevisionPlan() {
   clearError(revisionError);
   revisionPlan.replaceChildren();
   setLoadingBanner(revisionLoading, true);
@@ -248,13 +253,15 @@ revisionBtn.addEventListener('click', async () => {
     revisionTrigger.classList.add('hidden');
     renderRevisionPlan(data);
   } catch (err) {
-    showError(revisionError, err.message, () => revisionBtn.click());
+    showError(revisionError, err.message, fetchRevisionPlan);
   } finally {
     setLoadingBanner(revisionLoading, false);
     revisionBtn.disabled = false;
     revisionBtn.textContent = '📋 Build my revision plan';
   }
-});
+}
+
+revisionBtn.addEventListener('click', fetchRevisionPlan);
 
 // ── Init ──────────────────────────────────────────────────────
 

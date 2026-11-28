@@ -83,7 +83,6 @@ function renderQuestions(questions) {
 
     const optionsList = document.createElement('div');
     optionsList.className = 'options-list';
-    optionsList.setAttribute('role', 'radiogroup');
 
     q.options.forEach((optionText, optIdx) => {
       const label = document.createElement('label');
@@ -136,6 +135,8 @@ async function loadQuiz(params) {
     const data = await postJSON('/api/quiz', params);
     renderQuestions(data.questions);
   } catch (err) {
+    // Reset the subtitle so it doesn't show stale topic info on failure
+    quizMeta.textContent = 'Test your knowledge with 5 multiple-choice questions.';
     showError(errorBox, err.message, () => loadQuiz(params));
     // Re-show setup so user can change params if they want
     setupSection.classList.remove('hidden');

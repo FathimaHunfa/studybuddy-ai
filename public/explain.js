@@ -18,8 +18,6 @@ const quizBtn         = document.getElementById('quiz-btn');
 
 // Track the last successfully explained selection for the quiz button
 let currentSelection = { topic: '', level: 'School', language: 'English' };
-// Track the last submitted params so the Retry button can re-use them
-let lastSubmittedParams = null;
 
 function setLoading(isLoading) {
   submitBtn.disabled = isLoading;
@@ -80,8 +78,7 @@ form.addEventListener('submit', (event) => {
     return;
   }
 
-  lastSubmittedParams = { topic, level, language };
-  requestExplanation(lastSubmittedParams);
+  requestExplanation({ topic, level, language });
 });
 
 // Navigate to quiz page with the current topic, level, and language

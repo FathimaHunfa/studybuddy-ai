@@ -27,14 +27,6 @@ if (!configuredKey || configuredKey === 'your_gemini_api_key_here') {
 // Parse JSON request bodies with a safe size limit
 app.use(express.json({ limit: '16kb' }));
 
-// Handle malformed JSON bodies cleanly instead of leaking stack traces
-app.use((err, req, res, next) => {
-  if (err && err.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Invalid request format. Please try again.' });
-  }
-  return next(err);
-});
-
 /**
  * Simple in-memory sliding-window rate limiter (max 20 requests/minute per IP).
  */
@@ -78,6 +70,15 @@ app.use('/api', createRateLimiter(RATE_LIMIT_WINDOW_MS, RATE_LIMIT_MAX_REQUESTS)
 
 // Serve static assets from the /public folder
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Handle malformed JSON bodies — must come after express.json() middleware
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid request format. Please try again.' });
+  }
+  return next(err);
+});
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -179,19 +180,27 @@ app.post('/api/explain', async (req, res) => {
     return res.status(400).json({ error: err.message });
   }
 
-  try {
-    const prompt = buildExplainPrompt(topic, level, language);
-    const rawResult = await askGeminiJSON(prompt);
-    const validated = validateExplainResponse(rawResult);
-    return res.json(validated);
-  } catch (err) {
-    return handleApiError(
-      res,
-      err,
-      'POST /api/explain',
-      'The AI returned an unexpected explanation format. Please try again.'
-    );
+  const prompt = buildExplainPrompt(topic, level, language);
+
+  // Try up to 2 times if Gemini returns an invalid explanation shape
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const rawResult = await askGeminiJSON(prompt);
+      const validated = validateExplainResponse(rawResult);
+      return res.json(validated);
+    } catch (err) {
+      lastError = err;
+      if (NON_RETRYABLE_CODES.has(err.code)) break;
+    }
   }
+
+  return handleApiError(
+    res,
+    lastError,
+    'POST /api/explain',
+    'The AI returned an unexpected explanation format. Please try again.'
+  );
 });
 
 /**
