@@ -2,6 +2,7 @@
 
 const ALLOWED_LEVELS = ['School', 'A/L', 'University'];
 const ALLOWED_LANGUAGES = ['English', 'Tamil', 'Tamil + English'];
+const PROGRESS_STORAGE_KEY = 'studybuddy_progress';
 
 const quizMeta = document.getElementById('quiz-meta');
 const setupSection = document.getElementById('setup-section');
@@ -200,7 +201,39 @@ quizForm.addEventListener('submit', (event) => {
   scoreText.textContent = `Your Score: ${score} / ${currentQuestions.length}`;
   scoreSection.classList.remove('hidden');
   scoreSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  // Save finished quiz result to localStorage (newest first)
+  if (activeParams) {
+    saveQuizProgress({
+      topic: activeParams.topic,
+      level: activeParams.level,
+      language: activeParams.language,
+      score,
+      total: 5,
+      date: new Date().toISOString(),
+    });
+  }
 });
+
+/**
+ * Safely prepend a finished quiz result to localStorage.
+ */
+function saveQuizProgress(entry) {
+  let history = [];
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    history = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    history = [];
+  }
+
+  try {
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify([entry, ...history]));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 setupForm.addEventListener('submit', (event) => {
   event.preventDefault();
