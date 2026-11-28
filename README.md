@@ -16,6 +16,7 @@ Students often struggle to find simple, level-appropriate explanations for topic
 | Feature | Description |
 |---|---|
 | **Explain a Topic** | Enter any topic; get a summary, 4–5 key points, and a real-world example |
+| **Ask about a Photo** | Upload a photo (textbook, diagram, math problem) and get an AI answer |
 | **Quiz Yourself** | 5 AI-generated MCQs with instant per-question feedback and a score |
 | **My Progress** | Quiz history stored in the browser; tracks scores per topic over time |
 | **Revision Plan** | AI-generated 3-day plan for topics scored below 60 % |
@@ -78,15 +79,17 @@ Open `http://localhost:3000` in your browser.
 ```
 studybuddy-ai/
 ├── server.js          # Express server, API endpoints, rate limiter
-├── gemini.js          # Gemini API helper, error codes, input validation
+├── gemini.js          # Gemini API helper, error codes, multimodal & text validation
 ├── public/
 │   ├── index.html     # Learn page
+│   ├── ask.html       # Ask a Photo page
 │   ├── quiz.html      # Quiz page
 │   ├── progress.html  # My Progress page
 │   ├── style.css      # Shared stylesheet
 │   ├── utils.js       # Shared fetch helper and UI utilities
 │   ├── nav.js         # Mobile navigation toggle
 │   ├── explain.js     # Learn page logic
+│   ├── ask.js         # Ask a Photo page logic
 │   ├── quiz.js        # Quiz page logic
 │   └── progress.js    # Progress page logic
 ├── .env.example       # Environment variable template

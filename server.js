@@ -5,8 +5,11 @@ const express = require('express');
 const path = require('path');
 const {
   askGeminiJSON,
+  askGeminiWithImage,
   trimText,
   validateTopic,
+  validateQuestion,
+  validateImageInput,
   validateLevel,
   validateLanguage,
 } = require('./gemini');
@@ -24,7 +27,10 @@ if (!configuredKey || configuredKey === 'your_gemini_api_key_here') {
   console.warn('Warning: GEMINI_API_KEY is not set. Please add it to your .env file.');
 }
 
-// Parse JSON request bodies with a safe size limit
+// Raise the express.json limit just for /api/ask-photo (accepts up to 4 MB photo in base64)
+app.use('/api/ask-photo', express.json({ limit: '8mb' }));
+
+// Parse JSON request bodies for all other routes with a safe 16kb size limit
 app.use(express.json({ limit: '16kb' }));
 
 /**
@@ -433,6 +439,97 @@ app.post('/api/revision', async (req, res) => {
     lastError,
     'POST /api/revision',
     'The AI returned an unexpected revision plan format. Please try again.'
+  );
+});
+
+/**
+ * Build a prompt instructing Gemini to analyze an attached photo and answer the student's question.
+ */
+function buildAskPhotoPrompt(question, level, language) {
+  return [
+    'You are StudyBuddy, a friendly AI study helper for students.',
+    'A student has uploaded a photo (such as a textbook page, diagram, handwritten question, or math problem) and asked a question about it.',
+    `Student question: "${question}"`,
+    `Target student level: ${level}`,
+    getLanguageInstruction(language),
+    'Examine the attached photo carefully and answer the student\'s question clearly, simply, and accurately.',
+    'If the photo is too blurry, unreadable, incomplete, or does not contain enough information to answer the question, set "needsBetterPhoto" to true, explain politely what is missing or unclear, and ask for a clearer photo.',
+    'Otherwise, set "needsBetterPhoto" to false and provide a helpful, level-appropriate explanation.',
+    'Return ONLY a valid JSON object with this exact shape:',
+    '{',
+    '  "answer": "Clear, friendly explanation answering the question based on the photo",',
+    '  "keyPoints": ["Key takeaway point 1", "Key takeaway point 2"],',
+    '  "needsBetterPhoto": false',
+    '}',
+    'Rules:',
+    '- "keyPoints" must contain between 2 and 4 short, easy-to-remember strings.',
+    '- "needsBetterPhoto" must be a boolean (true or false).',
+    '- Do not include markdown code fences or any text outside the JSON object.',
+  ].join('\n');
+}
+
+/**
+ * Validate the JSON returned by Gemini for /api/ask-photo.
+ */
+function validateAskPhotoResponse(data) {
+  if (!data || typeof data !== 'object') {
+    throw new Error('Invalid response format from AI.');
+  }
+
+  const answer = trimText(data.answer);
+  const rawPoints = Array.isArray(data.keyPoints) ? data.keyPoints : [];
+  const keyPoints = rawPoints.map(trimText).filter(Boolean);
+  const needsBetterPhoto = Boolean(data.needsBetterPhoto);
+
+  if (!answer) {
+    throw new Error('AI response is missing an answer.');
+  }
+  if (keyPoints.length < 2 || keyPoints.length > 4) {
+    throw new Error('AI response keyPoints must contain between 2 and 4 points.');
+  }
+
+  return { answer, keyPoints, needsBetterPhoto };
+}
+
+// Feature 4: Ask about a photo endpoint
+app.post('/api/ask-photo', async (req, res) => {
+  let validatedImage;
+  let question;
+  let level;
+  let language;
+
+  try {
+    validatedImage = validateImageInput(req.body?.image, req.body?.mimeType);
+    question = validateQuestion(req.body?.question);
+    level = validateLevel(req.body?.level);
+    language = validateLanguage(req.body?.language);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const prompt = buildAskPhotoPrompt(question, level, language);
+
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const rawResult = await askGeminiWithImage(
+        prompt,
+        validatedImage.cleanData,
+        validatedImage.mimeType
+      );
+      const validated = validateAskPhotoResponse(rawResult);
+      return res.json(validated);
+    } catch (err) {
+      lastError = err;
+      if (NON_RETRYABLE_CODES.has(err.code)) break;
+    }
+  }
+
+  return handleApiError(
+    res,
+    lastError,
+    'POST /api/ask-photo',
+    'The AI could not analyze the photo right now. Please try again with a clear photo.'
   );
 });
 

@@ -5,6 +5,9 @@ const DEFAULT_MODEL = 'gemini-3-flash-preview';
 const FALLBACK_MODELS = ['gemini-3-flash-preview', 'gemini-3.8-flash'];
 const REQUEST_TIMEOUT_MS = 15000;
 const MAX_TOPIC_LENGTH = 100;
+const MAX_QUESTION_LENGTH = 300;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
+const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const ALLOWED_LEVELS = ['School', 'A/L', 'University'];
 const ALLOWED_LANGUAGES = ['English', 'Tamil', 'Tamil + English'];
@@ -53,6 +56,47 @@ function validateTopic(topic) {
 }
 
 /**
+ * Validate and trim student question (required, max 300 characters).
+ */
+function validateQuestion(question) {
+  const cleaned = trimText(question);
+  if (!cleaned) {
+    throw new Error('Please enter a question about the photo.');
+  }
+  if (cleaned.length > MAX_QUESTION_LENGTH) {
+    throw new Error(`Question must be at most ${MAX_QUESTION_LENGTH} characters.`);
+  }
+  return cleaned;
+}
+
+/**
+ * Validate image base64 data and mime type.
+ */
+function validateImageInput(imageBase64, mimeType) {
+  const cleanedMime = trimText(mimeType).toLowerCase();
+  if (!ALLOWED_IMAGE_MIMES.includes(cleanedMime)) {
+    throw new Error('Invalid image type. Allowed types: image/jpeg, image/png, image/webp.');
+  }
+
+  if (typeof imageBase64 !== 'string' || !imageBase64.trim()) {
+    throw new Error('Image data is required.');
+  }
+
+  // Strip data URL prefix if present (e.g., data:image/png;base64,...)
+  const cleanData = imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '').trim();
+  if (!cleanData) {
+    throw new Error('Image data is invalid or empty.');
+  }
+
+  const byteLength = Buffer.byteLength(cleanData, 'base64');
+  if (byteLength > MAX_IMAGE_BYTES) {
+    throw new Error('Image size exceeds the 4 MB limit.');
+  }
+
+  return { cleanData, mimeType: cleanedMime };
+}
+
+/**
  * Validate study level against allowed options.
  */
 function validateLevel(level) {
@@ -94,9 +138,9 @@ function parseGeminiJSON(rawText) {
 }
 
 /**
- * Execute a single generateContent request with a 15-second timeout.
+ * Execute a single generateContent request with contents parts and a 15-second timeout.
  */
-async function callGeminiOnce(prompt, apiKey, model) {
+async function callGeminiPartsOnce(parts, apiKey, model) {
   const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -110,7 +154,7 @@ async function callGeminiOnce(prompt, apiKey, model) {
         'x-goog-api-key': apiKey,
       },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts }],
         generationConfig: {
           responseMimeType: 'application/json',
         },
@@ -188,6 +232,32 @@ async function callGeminiOnce(prompt, apiKey, model) {
 }
 
 /**
+ * Execute a single text-only generateContent request.
+ */
+async function callGeminiOnce(prompt, apiKey, model) {
+  return callGeminiPartsOnce([{ text: prompt }], apiKey, model);
+}
+
+/**
+ * Execute a single multimodal generateContent request with inline image data.
+ */
+async function callGeminiWithImageOnce(prompt, imageBase64, mimeType, apiKey, model) {
+  return callGeminiPartsOnce(
+    [
+      { text: prompt },
+      {
+        inlineData: {
+          mimeType,
+          data: imageBase64,
+        },
+      },
+    ],
+    apiKey,
+    model
+  );
+}
+
+/**
  * Call Gemini generateContent expecting JSON, with 15s timeout and automatic model fallback.
  */
 async function askGeminiJSON(prompt) {
@@ -207,7 +277,7 @@ async function askGeminiJSON(prompt) {
   const preferredModel = trimText(process.env.GEMINI_MODEL) || DEFAULT_MODEL;
   // Models to attempt in order: configured model first, followed by known available fallbacks
   const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter((m) => m !== preferredModel)];
-  const nonRetryableCodes = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT']);
+  const nonRetryableCodes = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT', 'BAD_REQUEST']);
 
   let lastError;
   for (const model of modelsToTry) {
@@ -230,10 +300,59 @@ async function askGeminiJSON(prompt) {
   throw lastError;
 }
 
+/**
+ * Send image + text prompt to Gemini expecting JSON, with 15s timeout and automatic fallback.
+ */
+async function askGeminiWithImage(prompt, imageBase64, mimeType) {
+  const cleanedPrompt = trimText(prompt);
+  if (!cleanedPrompt) {
+    throw createGeminiError('BAD_REQUEST', 'Prompt must be a non-empty string.');
+  }
+
+  const { cleanData, mimeType: validatedMime } = validateImageInput(imageBase64, mimeType);
+
+  const apiKey = trimText(process.env.GEMINI_API_KEY);
+  if (!apiKey || apiKey === 'your_gemini_api_key_here') {
+    throw createGeminiError(
+      'MISSING_API_KEY',
+      'GEMINI_API_KEY is missing. Please set it in your .env file.'
+    );
+  }
+
+  const preferredModel = trimText(process.env.GEMINI_MODEL) || DEFAULT_MODEL;
+  const modelsToTry = [preferredModel, ...FALLBACK_MODELS.filter((m) => m !== preferredModel)];
+  const nonRetryableCodes = new Set(['MISSING_API_KEY', 'INVALID_API_KEY', 'RATE_LIMIT', 'BAD_REQUEST']);
+
+  let lastError;
+  for (const model of modelsToTry) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        return await callGeminiWithImageOnce(cleanedPrompt, cleanData, validatedMime, apiKey, model);
+      } catch (err) {
+        lastError = err;
+        if (nonRetryableCodes.has(err.code)) {
+          throw err;
+        }
+        if (err.code === 'MODEL_UNAVAILABLE') {
+          break;
+        }
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 module.exports = {
   askGeminiJSON,
+  askGeminiWithImage,
   trimText,
   validateTopic,
+  validateQuestion,
+  validateImageInput,
   validateLevel,
   validateLanguage,
+  ALLOWED_IMAGE_MIMES,
+  MAX_IMAGE_BYTES,
+  MAX_QUESTION_LENGTH,
 };

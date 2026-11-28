@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyBuddy – Ask a Photo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ── Shared Navigation ── -->
+  <nav class="site-nav" aria-label="Main navigation">
+    <a href="index.html" class="site-nav__brand">📚 StudyBuddy</a>
+    <button class="site-nav__toggle" type="button" aria-expanded="false" aria-controls="main-nav-links" aria-label="Toggle navigation">☰</button>
+    <ul class="site-nav__links" id="main-nav-links" role="list">
+      <li><a href="index.html"    class="site-nav__link">Learn</a></li>
+      <li><a href="ask.html"      class="site-nav__link" aria-current="page">Ask a Photo</a></li>
+      <li><a href="quiz.html"     class="site-nav__link">Quiz</a></li>
+      <li><a href="progress.html" class="site-nav__link">My Progress</a></li>
+    </ul>
+  </nav>
+
+  <!-- ── Page content ── -->
+  <main class="page-wrap" id="main-content">
+
+    <h1 class="page-title">Ask About a Photo</h1>
+    <p class="page-subtitle">
+      Upload a photo of your textbook page, diagram, handwritten question, or math problem — and get a simple explanation.
+    </p>
+
+    <!-- Ask form -->
+    <section class="card" aria-labelledby="ask-form-heading">
+      <h2 class="card__title" id="ask-form-heading">Upload photo & enter your question</h2>
+
+      <form id="ask-form" novalidate>
+        <div class="form-grid">
+
+          <!-- Photo file input -->
+          <div class="form-group form-group--full">
+            <label for="photo-input" class="field-label">Photo (JPEG, PNG, or WebP, max 4 MB)</label>
+            <input
+              type="file"
+              id="photo-input"
+              class="field-input"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              required
+            >
+          </div>
+
+          <!-- Photo preview -->
+          <div id="photo-preview-wrap" class="form-group form-group--full photo-preview-wrap hidden">
+            <img id="photo-preview-img" class="photo-preview" alt="Preview of uploaded photo">
+            <button type="button" id="remove-photo-btn" class="btn btn--sm btn--ghost">Remove photo</button>
+          </div>
+
+          <!-- Question input -->
+          <div class="form-group form-group--full">
+            <label for="question-input" class="field-label">Your Question</label>
+            <textarea
+              id="question-input"
+              class="field-input"
+              maxlength="300"
+              rows="3"
+              placeholder="e.g., What does this diagram show? Can you explain how to solve step 2?"
+              required
+            ></textarea>
+          </div>
+
+          <!-- Level -->
+          <div class="form-group">
+            <label for="level-select" class="field-label">Level</label>
+            <select id="level-select" class="field-select">
+              <option value="School">School</option>
+              <option value="A/L">A/L</option>
+              <option value="University">University</option>
+            </select>
+          </div>
+
+          <!-- Language -->
+          <div class="form-group">
+            <label for="language-select" class="field-label">Language</label>
+            <select id="language-select" class="field-select">
+              <option value="English">English</option>
+              <option value="Tamil">Tamil</option>
+              <option value="Tamil + English">Tamil + English</option>
+            </select>
+          </div>
+
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn btn--primary btn--lg">
+          Ask StudyBuddy
+        </button>
+      </form>
+    </section>
+
+    <!-- Loading state -->
+    <div id="loading-state" class="card loading-state hidden" role="status" aria-live="polite" aria-busy="false">
+      📷 Analyzing your photo and question…
+    </div>
+
+    <!-- Error box -->
+    <div id="error-box" class="error-box hidden" role="alert" aria-live="assertive"></div>
+
+    <!-- Results section -->
+    <section id="results-section" class="hidden" aria-label="Photo answer results">
+
+      <!-- Needs clearer photo notice -->
+      <div id="better-photo-box" class="notice-box hidden" role="status">
+        <div class="notice-box__title">🔍 Clearer Photo Needed</div>
+        <p id="better-photo-text" class="notice-box__text"></p>
+      </div>
+
+      <!-- Answer card -->
+      <div class="card" id="answer-card">
+        <h2 class="card__title">Answer</h2>
+        <p id="answer-text"></p>
+      </div>
+
+      <!-- Key points card -->
+      <div class="card" id="keypoints-card">
+        <h2 class="card__title">Key Points</h2>
+        <ul id="keypoints-list" class="plain-list"></ul>
+      </div>
+
+      <div class="btn-row">
+        <button type="button" id="ask-another-btn" class="btn btn--ghost">
+          Ask another question
+        </button>
+      </div>
+
+    </section>
+
+    <!-- Placeholder / onboarding card shown before first submission -->
+    <section id="onboarding-card" class="card">
+      <div class="empty-state">
+        <div class="empty-state__icon">📸</div>
+        <p class="empty-state__text">
+          Upload a clear photo of your study material above.<br>
+          StudyBuddy will inspect the text, diagram, or formula and explain it simply —<br>
+          in English, Tamil, or a mix of both.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <p class="site-footer__note">AI can make mistakes. Check important facts.</p>
+  </footer>
+
+  <script src="nav.js" defer></script>
+  <script src="utils.js" defer></script>
+  <script src="ask.js" defer></script>
+</body>
+</html>
