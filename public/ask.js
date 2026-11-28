@@ -225,3 +225,4 @@ askAnotherBtn.addEventListener('click', () => {
   resultsSection.classList.add('hidden');
   if (onboardingCard) onboardingCard.classList.remove('hidden');
 });
+
