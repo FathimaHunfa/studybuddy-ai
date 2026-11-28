@@ -35,21 +35,26 @@ app.get('/api/health', (req, res) => {
 });
 
 /**
+ * Return language-specific writing instructions for Gemini prompts.
+ */
+function getLanguageInstruction(language) {
+  if (language === 'Tamil') {
+    return 'Write completely in simple Tamil using Tamil script (தமிழ் எழுத்து).';
+  }
+  if (language === 'Tamil + English') {
+    return 'Write in a friendly bilingual mix of simple English and Tamil script (தமிழ் எழுத்து) so students can understand easily.';
+  }
+  return 'Write in simple, clear English.';
+}
+
+/**
  * Build a clear prompt instructing Gemini to return simple JSON explanations.
  */
 function buildExplainPrompt(topic, level, language) {
-  let languageInstruction = 'Write in simple, clear English.';
-  if (language === 'Tamil') {
-    languageInstruction = 'Write completely in simple Tamil using Tamil script (தமிழ் எழுத்து).';
-  } else if (language === 'Tamil + English') {
-    languageInstruction =
-      'Write in a friendly bilingual mix of simple English and Tamil script (தமிழ் எழுத்து) so students can understand easily.';
-  }
-
   return [
     `You are StudyBuddy, a friendly AI study helper for students.`,
     `Explain the topic "${topic}" for a ${level} level student.`,
-    languageInstruction,
+    getLanguageInstruction(language),
     `Return ONLY a valid JSON object with this exact shape:`,
     `{`,
     `  "summary": "A clear, simple 2-3 sentence overview of the topic",`,
@@ -110,6 +115,117 @@ app.post('/api/explain', async (req, res) => {
       : 'Sorry, we could not generate an explanation right now. Please try again.';
     return res.status(status).json({ error: message });
   }
+});
+
+/**
+ * Build a prompt instructing Gemini to generate a 5-question multiple-choice quiz.
+ */
+function buildQuizPrompt(topic, level, language) {
+  return [
+    `You are StudyBuddy, a friendly AI study helper for students.`,
+    `Create a multiple-choice quiz on the topic "${topic}" for a ${level} level student.`,
+    getLanguageInstruction(language),
+    `Return ONLY a valid JSON object with this exact shape:`,
+    `{`,
+    `  "questions": [`,
+    `    {`,
+    `      "question": "Question text",`,
+    `      "options": ["Option A", "Option B", "Option C", "Option D"],`,
+    `      "correctIndex": 0,`,
+    `      "explanation": "Short explanation of why the correct option is right"`,
+    `    }`,
+    `  ]`,
+    `}`,
+    `Rules:`,
+    `- "questions" must contain EXACTLY 5 questions.`,
+    `- Each question must have EXACTLY 4 distinct options and only one correct answer.`,
+    `- "correctIndex" must be an integer from 0 to 3 matching the correct option.`,
+    `- Do not include markdown or any text outside the JSON object.`,
+  ].join('\n');
+}
+
+/**
+ * Strictly validate the quiz JSON returned by Gemini:
+ * 5 questions, 4 non-empty options each, integer correctIndex 0..3, non-empty explanation.
+ */
+function validateQuizResponse(data) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.questions)) {
+    throw new Error('Quiz response must contain a questions array.');
+  }
+
+  if (data.questions.length !== 5) {
+    throw new Error(`Expected 5 questions, received ${data.questions.length}.`);
+  }
+
+  const questions = data.questions.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new Error(`Question ${idx + 1} is invalid.`);
+    }
+
+    const question = trimText(item.question);
+    const explanation = trimText(item.explanation);
+    const options = Array.isArray(item.options)
+      ? item.options.map(trimText).filter(Boolean)
+      : [];
+    const { correctIndex } = item;
+
+    if (!question) {
+      throw new Error(`Question ${idx + 1} is missing text.`);
+    }
+    if (options.length !== 4) {
+      throw new Error(`Question ${idx + 1} must have exactly 4 options.`);
+    }
+    if (!Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex > 3) {
+      throw new Error(`Question ${idx + 1} has an invalid correctIndex.`);
+    }
+    if (!explanation) {
+      throw new Error(`Question ${idx + 1} is missing an explanation.`);
+    }
+
+    return { question, options, correctIndex, explanation };
+  });
+
+  return { questions };
+}
+
+// Feature 2: Quiz generation endpoint
+app.post('/api/quiz', async (req, res) => {
+  let topic;
+  let level;
+  let language;
+
+  try {
+    topic = validateTopic(req.body?.topic);
+    level = validateLevel(req.body?.level);
+    language = validateLanguage(req.body?.language);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const prompt = buildQuizPrompt(topic, level, language);
+
+  // Try up to 2 times if Gemini returns an invalid quiz shape
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const rawResult = await askGeminiJSON(prompt);
+      const validated = validateQuizResponse(rawResult);
+      return res.json(validated);
+    } catch (err) {
+      lastError = err;
+      if (err.message.includes('GEMINI_API_KEY')) {
+        break;
+      }
+    }
+  }
+
+  console.error('Error in POST /api/quiz:', lastError.message);
+  const isMissingKey = lastError.message.includes('GEMINI_API_KEY');
+  const status = isMissingKey ? 500 : 502;
+  const message = isMissingKey
+    ? 'Server is missing the Gemini API key configuration.'
+    : 'Sorry, we could not generate a valid quiz right now. Please try again.';
+  return res.status(status).json({ error: message });
 });
 
 // Start Express server
