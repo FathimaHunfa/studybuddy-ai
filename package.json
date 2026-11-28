@@ -1,0 +1,22 @@
+{
+  "name": "studybuddy",
+  "version": "1.0.0",
+  "description": "StudyBuddy - AI study helper for students",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "studybuddy",
+    "ai",
+    "express",
+    "gemini"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0"
+  }
+}
