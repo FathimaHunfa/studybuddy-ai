@@ -228,6 +228,133 @@ app.post('/api/quiz', async (req, res) => {
   return res.status(status).json({ error: message });
 });
 
+/**
+ * Build a prompt asking Gemini to produce a 3-day revision plan for weak topics.
+ */
+function buildRevisionPrompt(weakTopics, language) {
+  const topicList = weakTopics
+    .map((t) => `  - ${t.topic} (score: ${t.score}/5)`)
+    .join('\n');
+
+  return [
+    `You are StudyBuddy, a friendly AI study helper for students.`,
+    `A student is struggling with these topics:`,
+    topicList,
+    getLanguageInstruction(language),
+    `Create a simple 3-day revision plan to help them improve.`,
+    `Return ONLY a valid JSON object with this exact shape:`,
+    `{`,
+    `  "days": [`,
+    `    {`,
+    `      "day": 1,`,
+    `      "focus": "One clear sentence about what this day covers",`,
+    `      "tasks": ["Task 1", "Task 2", "Task 3"],`,
+    `      "tips": ["Tip 1", "Tip 2"]`,
+    `    }`,
+    `  ]`,
+    `}`,
+    `Rules:`,
+    `- "days" must contain EXACTLY 3 objects (day 1, 2, 3).`,
+    `- "tasks" must have EXACTLY 3 non-empty strings per day.`,
+    `- "tips" must have EXACTLY 2 non-empty strings per day.`,
+    `- Do not include markdown or any text outside the JSON object.`,
+  ].join('\n');
+}
+
+/**
+ * Strictly validate the 3-day revision plan returned by Gemini.
+ */
+function validateRevisionResponse(data) {
+  if (!data || !Array.isArray(data.days)) {
+    throw new Error('Revision plan must contain a days array.');
+  }
+  if (data.days.length !== 3) {
+    throw new Error(`Expected 3 days in the plan, received ${data.days.length}.`);
+  }
+
+  const days = data.days.map((item, idx) => {
+    if (!item || typeof item !== 'object') {
+      throw new Error(`Day ${idx + 1} is invalid.`);
+    }
+    const day = Number(item.day);
+    const focus = trimText(item.focus);
+    const tasks = Array.isArray(item.tasks) ? item.tasks.map(trimText).filter(Boolean) : [];
+    const tips  = Array.isArray(item.tips)  ? item.tips.map(trimText).filter(Boolean)  : [];
+
+    if (!Number.isInteger(day) || day < 1 || day > 3) {
+      throw new Error(`Day entry ${idx + 1} has an invalid day number.`);
+    }
+    if (!focus) throw new Error(`Day ${day} is missing a focus sentence.`);
+    if (tasks.length !== 3) throw new Error(`Day ${day} must have exactly 3 tasks.`);
+    if (tips.length  !== 2) throw new Error(`Day ${day} must have exactly 2 tips.`);
+
+    return { day, focus, tasks, tips };
+  });
+
+  return { days };
+}
+
+// Feature 3: Revision plan endpoint
+app.post('/api/revision', async (req, res) => {
+  // Validate weakTopics input
+  const rawTopics = req.body?.weakTopics;
+  if (!Array.isArray(rawTopics) || rawTopics.length === 0) {
+    return res.status(400).json({ error: 'weakTopics must be a non-empty array.' });
+  }
+  if (rawTopics.length > 5) {
+    return res.status(400).json({ error: 'weakTopics may contain at most 5 topics.' });
+  }
+
+  // Validate each { topic, score } entry
+  let weakTopics;
+  try {
+    weakTopics = rawTopics.map((item, idx) => {
+      const topic = trimText(item?.topic);
+      const score = Number(item?.score);
+      if (!topic || topic.length > 100) {
+        throw new Error(`Entry ${idx + 1}: topic must be a non-empty string (max 100 chars).`);
+      }
+      if (!Number.isFinite(score) || score < 0 || score > 5) {
+        throw new Error(`Entry ${idx + 1}: score must be a number between 0 and 5.`);
+      }
+      return { topic, score };
+    });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  // Validate language
+  let language;
+  try {
+    language = validateLanguage(req.body?.language);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const prompt = buildRevisionPrompt(weakTopics, language);
+
+  // Try up to 2 times if Gemini returns an invalid plan shape
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const rawResult = await askGeminiJSON(prompt);
+      const validated = validateRevisionResponse(rawResult);
+      return res.json(validated);
+    } catch (err) {
+      lastError = err;
+      if (err.message.includes('GEMINI_API_KEY')) break;
+    }
+  }
+
+  console.error('Error in POST /api/revision:', lastError.message);
+  const isMissingKey = lastError.message.includes('GEMINI_API_KEY');
+  return res.status(isMissingKey ? 500 : 502).json({
+    error: isMissingKey
+      ? 'Server is missing the Gemini API key configuration.'
+      : 'Sorry, we could not generate a revision plan right now. Please try again.',
+  });
+});
+
 // Start Express server
 app.listen(PORT, () => {
   console.log(`StudyBuddy server is running on http://localhost:${PORT}`);
