@@ -5,50 +5,252 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StudyBuddy - AI Study Helper</title>
   <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f1f5f9;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --error-bg: #fef2f2;
+      --error-text: #b91c1c;
+      --error-border: #fecaca;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f4f6fb;
-      color: #333;
+      background: var(--bg);
+      color: var(--text);
       margin: 0;
-      padding: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-    }
-    .card {
-      background: #ffffff;
-      padding: 2.5rem;
-      border-radius: 12px;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.06);
-      max-width: 480px;
-      text-align: center;
-    }
-    h1 {
-      margin-top: 0;
-      color: #1a73e8;
-    }
-    p {
-      color: #555;
+      padding: 2rem 1rem;
       line-height: 1.6;
     }
-    .badge {
-      display: inline-block;
-      background: #e8f0fe;
-      color: #1a73e8;
-      padding: 0.35rem 0.8rem;
-      border-radius: 20px;
-      font-size: 0.85rem;
+
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      margin: 0 0 0.4rem;
+      color: var(--primary);
+      font-size: 2rem;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--card-bg);
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      margin-bottom: 1.25rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+    }
+
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      display: block;
       font-weight: 600;
-      margin-top: 1rem;
+      margin-bottom: 0.35rem;
+      font-size: 0.92rem;
+    }
+
+    input[type="text"],
+    select {
+      width: 100%;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 1rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input[type="text"]:focus,
+    select:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.25);
+      border-color: var(--primary);
+    }
+
+    .btn {
+      display: inline-block;
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.75rem 1.4rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #0f766e;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #0d9488;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 1.5rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .error-box {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid var(--error-border);
+      border-radius: 8px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card h2 {
+      margin-top: 0;
+      margin-bottom: 0.65rem;
+      font-size: 1.15rem;
+      color: var(--primary);
+    }
+
+    ul.keypoints {
+      margin: 0;
+      padding-left: 1.25rem;
+    }
+
+    ul.keypoints li {
+      margin-bottom: 0.45rem;
+    }
+
+    .actions {
+      text-align: right;
+      margin-top: 0.5rem;
+    }
+
+    @media (max-width: 600px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>StudyBuddy</h1>
-    <p>Your AI-powered study helper for students. Ask questions, summarize notes, and test your knowledge!</p>
-    <div class="badge">Static file served from /public</div>
+  <div class="container">
+    <header>
+      <h1>StudyBuddy</h1>
+      <p>Understand any topic in simple words, tailored to your level and language.</p>
+    </header>
+
+    <section class="card">
+      <form id="explain-form">
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="topic-input">Topic</label>
+            <input
+              type="text"
+              id="topic-input"
+              name="topic"
+              maxlength="100"
+              placeholder="e.g., Photosynthesis, Newton's Laws, Binary Search"
+              required
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="level-select">Level</label>
+            <select id="level-select" name="level">
+              <option value="School">School</option>
+              <option value="A/L">A/L</option>
+              <option value="University">University</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="language-select">Language</label>
+            <select id="language-select" name="language">
+              <option value="English">English</option>
+              <option value="Tamil">Tamil</option>
+              <option value="Tamil + English">Tamil + English</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" id="submit-btn" class="btn">Explain Topic</button>
+      </form>
+    </section>
+
+    <div id="loading-state" class="card loading hidden">
+      Generating a simple explanation for you...
+    </div>
+
+    <div id="error-box" class="error-box hidden" role="alert"></div>
+
+    <section id="results-section" class="hidden">
+      <div class="card">
+        <h2>Summary</h2>
+        <p id="summary-text"></p>
+      </div>
+
+      <div class="card">
+        <h2>Key Points</h2>
+        <ul id="keypoints-list" class="keypoints"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Example</h2>
+        <p id="example-text"></p>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="quiz-btn" class="btn btn-secondary">
+          Take a quiz on this topic
+        </button>
+      </div>
+    </section>
   </div>
+
+  <script src="explain.js" defer></script>
 </body>
 </html>
