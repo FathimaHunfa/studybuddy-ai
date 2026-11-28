@@ -1,5 +1,6 @@
 // Frontend logic for StudyBuddy Feature 1: Simple Explanation
 
+const onboardingCard = document.getElementById('onboarding-card');
 const form = document.getElementById('explain-form');
 const topicInput = document.getElementById('topic-input');
 const levelSelect = document.getElementById('level-select');
@@ -46,6 +47,8 @@ function renderExplanation(data) {
     keyPointsList.appendChild(li);
   });
 
+  // Hide onboarding placeholder once real results arrive
+  if (onboardingCard) onboardingCard.classList.add('hidden');
   resultsSection.classList.remove('hidden');
 }
 

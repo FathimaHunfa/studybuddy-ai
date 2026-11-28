@@ -109,29 +109,29 @@ function renderProgress() {
     row.className = 'topic-row';
 
     const header = document.createElement('div');
-    header.className = 'topic-header';
+    header.className = 'topic-row__header';
 
     const title = document.createElement('span');
-    title.className = 'topic-title';
+    title.className = 'topic-row__title';
     title.textContent = item.topic;
     header.appendChild(title);
 
     if (pct < 60) {
       const badge = document.createElement('span');
-      badge.className = 'revision-badge';
+      badge.className = 'badge badge--warn';
       badge.textContent = 'Needs revision';
       header.appendChild(badge);
     }
 
     const meta = document.createElement('div');
-    meta.className = 'topic-meta';
+    meta.className = 'topic-row__meta';
     meta.textContent = `Latest score: ${score}/${total} (${pct}%) • ${item.level} • ${item.language} • ${formatDate(item.date)}`;
 
     const barTrack = document.createElement('div');
     barTrack.className = 'bar-track';
 
     const barFill = document.createElement('div');
-    barFill.className = pct < 60 ? 'bar-fill low' : 'bar-fill';
+    barFill.className = pct < 60 ? 'bar-fill bar-fill--low' : 'bar-fill';
     barFill.style.width = `${pct}%`;
 
     barTrack.appendChild(barFill);

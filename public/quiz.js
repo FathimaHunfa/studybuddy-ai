@@ -5,6 +5,7 @@ const ALLOWED_LANGUAGES = ['English', 'Tamil', 'Tamil + English'];
 const PROGRESS_STORAGE_KEY = 'studybuddy_progress';
 
 const quizMeta = document.getElementById('quiz-meta');
+const quizPlaceholder = document.getElementById('quiz-placeholder');
 const setupSection = document.getElementById('setup-section');
 const setupForm = document.getElementById('setup-form');
 const setupTopic = document.getElementById('setup-topic');
@@ -80,7 +81,7 @@ function renderQuestions(questions) {
     fieldset.dataset.index = String(qIdx);
 
     const legend = document.createElement('legend');
-    legend.className = 'question-title';
+    legend.className = 'question-legend';
     legend.textContent = `Q${qIdx + 1}. ${q.question}`;
     fieldset.appendChild(legend);
 
@@ -114,6 +115,7 @@ function renderQuestions(questions) {
     questionsContainer.appendChild(fieldset);
   });
 
+  if (quizPlaceholder) quizPlaceholder.classList.add('hidden');
   quizForm.classList.remove('hidden');
 }
 
@@ -121,6 +123,7 @@ async function loadQuiz(params) {
   activeParams = params;
   clearError();
   setupSection.classList.add('hidden');
+  if (quizPlaceholder) quizPlaceholder.classList.add('hidden');
   quizForm.classList.add('hidden');
   scoreSection.classList.add('hidden');
 
@@ -169,7 +172,7 @@ quizForm.addEventListener('submit', (event) => {
     }
 
     const fieldset = fieldsets[qIdx];
-    fieldset.classList.add(isCorrect ? 'is-correct' : 'is-wrong');
+    fieldset.classList.add(isCorrect ? 'question-card--correct' : 'question-card--wrong');
 
     // Lock all radio options after grading
     const radios = fieldset.querySelectorAll('input[type="radio"]');
